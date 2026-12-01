@@ -7,7 +7,7 @@
 :root{--bg:#120d0a;--panel:#241c1c;--ink:#f3e9d6;--gold:#e1a63d;--lgold:#f6d27a;--red:#c92d21;--mute:#a8957c;--line:#6b4410}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;overflow:hidden}
-#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #stage{position:relative}
 canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(18,13,10,.72);text-align:center;padding:16px}
@@ -254,7 +254,7 @@ table.res{border-collapse:collapse;margin:8px auto;font-size:14px}table.res td{p
 
 /* ===== 手機觸控 ===== */
 html,body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-#title.on,.sheet{touch-action:pan-y}
+#title.on,.sheet,.ov{touch-action:pan-y}
 button{touch-action:manipulation}
 #touch{position:absolute;inset:0;z-index:1}
 #hud{z-index:2}#banner,#tip{z-index:3}
@@ -275,6 +275,7 @@ body.touch #hAct{pointer-events:auto}body.touch #hAct .act{cursor:pointer}
 body.touch #hAct{bottom:1.2em;transform:translateX(-50%) scale(1.25);transform-origin:50% 100%}
 body.touch #hHelp{display:none}
 .ov{z-index:10}
+.ov .sheet{transform-origin:50% 50%;flex:none}
 #rotate{display:none;position:fixed;inset:0;z-index:50;background:#120d0a;color:#f6d27a;align-items:center;justify-content:center;text-align:center;font:900 22px "Noto Sans TC",sans-serif}
 #rotate small{display:block;font-size:13px;color:#a8957c;margin-top:6px}
 @media (orientation:portrait){body.touch #rotate{display:flex}}
@@ -297,9 +298,14 @@ body.touch .helpbtn small{display:none}
  .lvbtns .btn{min-width:0!important;font-size:13px}.btns .btn small{font-size:9px}
  #level .build{display:none}.ucard{padding:12px 6px 6px!important;gap:3px!important}.ucard .ds{line-height:1.3}
  body.touch .ucard .key{display:none}
+ .sheet.help{width:98%!important}.hgrid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important}.hgrid section{padding:4px 8px}.hgrid h3{font-size:13px;margin-bottom:2px}.hgrid p{font-size:11.5px;line-height:1.45;margin:2px 0}
+ .grid2{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important}.kv{padding:3px 8px!important;font-size:12px}.kv .v{font-size:13px!important}.kv .k{font-size:10.5px!important}
+ .build{gap:4px!important}.bi{padding:2px 6px 2px 2px!important}.bi img{width:22px!important;height:22px!important}.bi b{font-size:11px!important}.bi small{font-size:9.5px!important}
+ .sub{font-size:11px}.vol{font-size:12px}
  .sheet{max-height:98%}.sheet .ph b{font-size:18px}.ucard{padding:12px 6px 8px}.ucard .ic{width:52px;height:52px}.ucard .ic img{width:44px;height:44px}.ucard .ds{font-size:11px}
 }
 .tonly{display:none}body.touch .tonly{display:block}
+.sheet .btns{position:sticky;bottom:-2px;z-index:2;padding-top:4px;background:linear-gradient(180deg,rgba(36,24,20,0),rgba(36,24,20,.95) 35%)}
 </style>
 </head><body>
 <div id="loading">載入素材中…</div>
@@ -356,8 +362,8 @@ const DATA={"img": {"jian": "assets/jian.png", "guanyu": "assets/guanyu.png", "z
 <script>
 // 亂世千斬 試玩版 v6 —— 共通序章・廣宗（共1-1～共1-4＋支線「南華仙蹤」）
 'use strict';
-const VW = 640, VH = 360,   // 內部解析度 640×360（整數放大 3 倍＝1920×1080）；人形 40px，看到的戰場更大
-  TS = 32, MW = 3200, MH = 3200;
+let VW = 640, VH = 360;   // 內部解析度：基準 640×360（16:9），依螢幕比例加寬或加高，讓畫面永遠滿版
+const TS = 32, MW = 3200, MH = 3200;
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 const $ = id => document.getElementById(id);
@@ -1201,11 +1207,28 @@ function loop(ts) {
   if (mode === 'play') update(dt);
   render(); requestAnimationFrame(loop);
 }
-function resize() {
-  const fit = Math.min(innerWidth / VW, innerHeight / VH), whole = Math.floor(fit);
-  SCALE = whole >= 1 && whole / fit >= .85 ? whole : fit;   // 整數倍放大最清楚；但整數倍會浪費太多畫面時（例如 1213×860 只能 1 倍），改用剛好填滿的倍率
-  $('stage').style.setProperty('--sw', VW * SCALE + 'px'); cv.style.width = VW * SCALE + 'px'; cv.style.height = VH * SCALE + 'px'; $('stage').style.width = VW * SCALE + 'px'; $('stage').style.height = VH * SCALE + 'px';
+function resize() {   // 滿版：依螢幕比例調整內部解析度（寬螢幕看得更寬、方螢幕看得更高），再整體放大
+  const W = innerWidth, Hh = innerHeight, asp = clamp(W / Hh, 1.25, 2.4);
+  if (asp >= 16 / 9) { VH = 360; VW = Math.round(360 * asp); } else { VW = 640; VH = Math.round(640 / asp); }
+  SCALE = Math.min(W / VW, Hh / VH);
+  if (cv.width !== VW || cv.height !== VH) { cv.width = VW; cv.height = VH; ctx.imageSmoothingEnabled = false; }
+  const sw = VW * SCALE, sh = VH * SCALE, st = $('stage');
+  st.style.width = sw + 'px'; st.style.height = sh + 'px'; cv.style.width = sw + 'px'; cv.style.height = sh + 'px';
+  st.style.setProperty('--sw', sw + 'px'); st.style.setProperty('--u', Math.max(8, Math.min(sw / 96, sh / 54)) + 'px');
+  fitSheets();
 }
+function fitSheets() {   // 彈窗適配：內容比畫面高或寬時，整個彈窗等比例縮小，不需要捲動
+  const st = $('stage'), sw = st.clientWidth, sh = st.clientHeight;
+  for (const sheet of document.querySelectorAll('.ov.on .sheet')) {
+    sheet.style.transform = ''; sheet.style.maxHeight = 'none'; sheet.style.overflow = 'visible';
+    const k = Math.min(1, (sh - 12) / sheet.offsetHeight, (sw - 12) / sheet.offsetWidth);
+    if (k >= .72) { if (k < 1) sheet.style.transform = `scale(${k.toFixed(3)})`; }
+    else { sheet.style.maxHeight = (sh - 12) + 'px'; sheet.style.overflow = 'auto'; }   // 縮太小會看不清楚：改成可以上下滑動
+  }
+}
+new MutationObserver(() => requestAnimationFrame(fitSheets)).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
+if (window.visualViewport) visualViewport.addEventListener('resize', resize);
+addEventListener('orientationchange', () => setTimeout(resize, 200));
 addEventListener('resize', resize); addEventListener('load', resize); document.addEventListener('fullscreenchange', resize);
 
 // ---------- 選單 ----------
@@ -1269,7 +1292,7 @@ if (IS_TOUCH) { document.body.classList.add('touch'); $('touch').hidden = false;
   tap('tDash', () => mode === 'play' && dash()); tap('tUlt', () => mode === 'play' && tryUlt()); tap('tExec', () => mode === 'play' && tryExec()); tap('tPause', () => mode === 'play' && setPause(true));
   $('hAct').addEventListener('pointerdown', e => { const el = e.target.closest('.act'); if (!el || mode !== 'play') return; e.preventDefault(); const i = S && H$.hAct._els ? H$.hAct._els.indexOf(el) : -1; if (i >= 0 && i < 3) castArt(i); else if (i === 3) usePack('bun'); else if (i === 4) usePack('pill'); });
 })();
-function touchHud() { if (!IS_TOUCH || !S) return; $('tExec').classList.toggle('on', !S.mech && S.ents.some(e => !e.dead && e.brk > 0 && dist2(e, S.p) < 64 * 64 + e.r * e.r * 4)); $('tUlt').classList.toggle('on', S.rage >= 100 && !S.mech); $('touch').hidden = mode === 'title' || !S; }
+function touchHud() { if (!IS_TOUCH || !S) return; $('tExec').classList.toggle('on', !S.mech && S.ents.some(e => !e.dead && e.brk > 0 && dist2(e, S.p) < 64 * 64 + e.r * e.r * 4)); $('tUlt').classList.toggle('on', S.rage >= 100 && !S.mech); $('touch').hidden = mode === 'title' || !S; $('tBtns').style.visibility = mode === 'play' ? 'visible' : 'hidden'; }
 function goFull() { if (!IS_TOUCH) return; try { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el); screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }
 loadAll().then(() => { $('loading').remove(); resize(); setTimeout(resize, 300); title(); requestAnimationFrame(loop); });
 </script>
